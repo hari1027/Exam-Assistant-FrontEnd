@@ -1,0 +1,140 @@
+@import 'tailwindcss';
+
+/* Dark mode follows a class on <html>, set by the theme switcher. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. The look comes from a school exercise book: cool paper white,
+   royal fountain-pen ink for the brand, and a teacher's red pen kept for marks. */
+:root {
+  --paper: #fafbfd;
+  --surface: #ffffff;
+  --ink: #1d3f9e;
+  --ink-strong: #142d73;
+  --ink-soft: #e8eefb;
+  --mark: #c4302b;
+  --mark-soft: #fbeceb;
+  --rule: #dce6f7;
+  --text: #1b2233;
+  --muted: #5b6578;
+  --line: #e3e7ef;
+  --field: #b9c3d3; /* form field borders: clearly visible on white */
+  --ok: #1f7a3d;
+}
+
+.dark {
+  --paper: #0f1524;
+  --surface: #161e31;
+  --ink: #8fb0ff;
+  --ink-strong: #b9cdff;
+  --ink-soft: #1c2a4d;
+  --mark: #ff7a70;
+  --mark-soft: #3a1d1f;
+  --rule: #22304d;
+  --text: #e6eaf2;
+  --muted: #9aa4b8;
+  --line: #263149;
+  --field: #3a4868;
+  --ok: #5ccf86;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-strong: var(--ink-strong);
+  --color-ink-soft: var(--ink-soft);
+  --color-mark: var(--mark);
+  --color-mark-soft: var(--mark-soft);
+  --color-rule: var(--rule);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-ok: var(--ok);
+  --font-sans: 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--paper);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-feature-settings: 'tnum' 1; /* marks and roll numbers line up in columns */
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The one signature detail: a notebook page header, with the red margin line
+   every Tamil Nadu student knows and two faint ruled lines beneath the title
+   (below the text, never through it). */
+.notebook-header {
+  border-left: 2px solid var(--mark);
+  background-image: linear-gradient(var(--rule), var(--rule)),
+    linear-gradient(var(--rule), var(--rule));
+  background-size: 100% 1px;
+  background-position:
+    left 0 bottom 10px,
+    left 0 bottom 4px;
+  background-repeat: no-repeat;
+}
+
+/* Tailwind v4 no longer gives buttons a pointer cursor: bring it back for
+   everything clickable, and show "not allowed" on disabled controls. */
+button:not(:disabled),
+[role='button'],
+[role='tab'],
+a[href],
+select:not(:disabled),
+summary,
+label:has(> input[type='checkbox']:not(:disabled)),
+input[type='checkbox']:not(:disabled),
+input[type='file']:not(:disabled) {
+  cursor: pointer;
+}
+button:disabled,
+select:disabled,
+input:disabled {
+  cursor: not-allowed;
+}
+
+/* The thin progress bar shown while any request is running. */
+@keyframes loading-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+/* Blocks clicks at once, but only becomes visible if the wait lasts. */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.appear-late {
+  animation: appear 0.15s ease-out 0.25s both;
+}
+.loading-bar {
+  animation: loading-slide 1.1s ease-in-out infinite;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
