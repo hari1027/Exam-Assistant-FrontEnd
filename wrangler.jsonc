@@ -1,0 +1,19 @@
+{
+  // Cloudflare Worker: the React app plus the /api proxy (worker/index.ts).
+  // Deployed by Cloudflare's build with:  npx wrangler deploy
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "exam-assistant",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-27",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // React Router pages: any unknown address gets index.html
+    "not_found_handling": "single-page-application",
+    // the Worker runs first only for API calls; the app's files are served directly
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true },
+  // keep BACKEND_URL (set in the dashboard) when deploying
+  "keep_vars": true
+}
