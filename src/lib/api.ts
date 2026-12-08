@@ -122,15 +122,24 @@ export const subscribeSaves = (listener: () => void) => {
 }
 export const getSavesInFlight = () => savesInFlight
 
-/** Sends a request and returns the raw response (used for file downloads). */
-export async function apiRaw(path: string, options: Options = {}): Promise<Response> {
+/**
+ * Runs a request while counting it as a save in progress (any request that isn't a
+ * GET), so the page stays blocked with the loader until the WHOLE answer has
+ * arrived. A slow save gets its first bytes long before its answer (see api()).
+ */
+async function tracked<T>(options: Options, work: () => Promise<T>): Promise<T> {
   const isSave = (options.method ?? 'GET') !== 'GET' && options.blocking !== false
   if (isSave) setSaves(savesInFlight + 1)
   try {
-    return await sendWithRefresh(path, options)
+    return await work()
   } finally {
     if (isSave) setSaves(savesInFlight - 1)
   }
+}
+
+/** Sends a request and returns the raw response (used for file downloads). */
+export function apiRaw(path: string, options: Options = {}): Promise<Response> {
+  return tracked(options, () => sendWithRefresh(path, options))
 }
 
 async function sendWithRefresh(path: string, options: Options): Promise<Response> {
@@ -147,27 +156,32 @@ async function sendWithRefresh(path: string, options: Options): Promise<Response
   return response
 }
 
-export async function api<T>(path: string, options: Options = {}): Promise<T> {
-  const response = await apiRaw(path, options)
-  if (response.status === 204) return undefined as T
-  if (response.headers.get('X-Keep-Alive')) {
-    // A slow save: the server sent spaces while it worked (so Cloudflare kept the
-    // connection open), then the answer. Errors come as JSON with "_status".
-    const text = (await response.text()).trim()
-    const body = text ? JSON.parse(text) : undefined
-    const failed = typeof body?._status === 'number' && body._status >= 400
-    if (failed) throw new ApiError(body._status, messageFrom(body, body._status))
-    return body as T
-  }
-  return (await response.json()) as T
+export function api<T>(path: string, options: Options = {}): Promise<T> {
+  return tracked(options, async () => {
+    const response = await sendWithRefresh(path, options)
+    if (response.status === 204) return undefined as T
+    if (response.headers.get('X-Keep-Alive')) {
+      // A slow save: the server sent spaces while it worked (so Cloudflare kept the
+      // connection open), then the answer. Errors come as JSON with "_status".
+      const text = (await response.text()).trim()
+      const body = text ? JSON.parse(text) : undefined
+      const failed = typeof body?._status === 'number' && body._status >= 400
+      if (failed) throw new ApiError(body._status, messageFrom(body, body._status))
+      return body as T
+    }
+    return (await response.json()) as T
+  })
 }
 
 /** Downloads a file response (for example a PDF) with the browser's save dialog. */
 export async function downloadFile(path: string, options: Options, fallbackName: string) {
-  const response = await apiRaw(path, options)
+  const { response, blob } = await tracked(options, async () => {
+    const response = await sendWithRefresh(path, options)
+    return { response, blob: await response.blob() }
+  })
   const disposition = response.headers.get('Content-Disposition') ?? ''
   const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName
-  const url = URL.createObjectURL(await response.blob())
+  const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
   link.download = name
