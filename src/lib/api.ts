@@ -37,24 +37,30 @@ export function connectSession(handlers: {
 }
 
 /** Turns FastAPI's error bodies (a string, or a list of field errors) into one message. */
+function messageFrom(body: unknown, status: number): string {
+  const detail = (body as { detail?: unknown } | null)?.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    return detail
+      .map((e: { msg?: string; loc?: unknown[] }) => {
+        const field = Array.isArray(e.loc) ? String(e.loc.at(-1) ?? '') : ''
+        const msg = (e.msg ?? 'is not valid').replace(/^Value error, /, '')
+        return field && field !== 'body' ? `${field.replace(/_/g, ' ')}: ${msg}` : msg
+      })
+      .join(' ')
+  }
+  if (status >= 500) return 'The server had a problem. Try again in a moment.'
+  return `Request failed (${status}).`
+}
+
 async function errorMessage(response: Response): Promise<string> {
+  let body: unknown = null
   try {
-    const body = await response.json()
-    if (typeof body?.detail === 'string') return body.detail
-    if (Array.isArray(body?.detail)) {
-      return body.detail
-        .map((e: { msg?: string; loc?: unknown[] }) => {
-          const field = Array.isArray(e.loc) ? String(e.loc.at(-1) ?? '') : ''
-          const msg = (e.msg ?? 'is not valid').replace(/^Value error, /, '')
-          return field && field !== 'body' ? `${field.replace(/_/g, ' ')}: ${msg}` : msg
-        })
-        .join(' ')
-    }
+    body = await response.json()
   } catch {
     /* not JSON */
   }
-  if (response.status >= 500) return 'The server had a problem. Try again in a moment.'
-  return `Request failed (${response.status}).`
+  return messageFrom(body, response.status)
 }
 
 /** Single shared refresh: every caller waits for the same request. */
@@ -144,6 +150,15 @@ async function sendWithRefresh(path: string, options: Options): Promise<Response
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const response = await apiRaw(path, options)
   if (response.status === 204) return undefined as T
+  if (response.headers.get('X-Keep-Alive')) {
+    // A slow save: the server sent spaces while it worked (so Cloudflare kept the
+    // connection open), then the answer. Errors come as JSON with "_status".
+    const text = (await response.text()).trim()
+    const body = text ? JSON.parse(text) : undefined
+    const failed = typeof body?._status === 'number' && body._status >= 400
+    if (failed) throw new ApiError(body._status, messageFrom(body, body._status))
+    return body as T
+  }
   return (await response.json()) as T
 }
 
